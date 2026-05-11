@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的全球股指面板</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: "微软雅黑", system-ui, sans-serif;
+            background: #0f1118;
+            color: #e5e7eb;
+            padding: 16px;
+        }
+        h1 {
+            text-align: center;
+            font-size: 22px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+        .wrap {
+            max-width: 680px;
+            margin: 0 auto;
+        }
+        .item {
+            display: flex;
+            align-items: center;
+            padding: 14px 12px;
+            border-bottom: 1px solid #1f2330;
+            gap: 12px;
+        }
+        .status {
+            font-size: 18px;
+            width: 28px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .name-wrap {
+            line-height: 1.4;
+            flex: 1;
+        }
+        .cn-name {
+            font-size: 15px;
+        }
+        .en-code {
+            font-size: 12px;
+            color: #8892a0;
+        }
+        .price-col, .diff-col, .pct-col {
+            width: 110px;
+            text-align: right;
+            flex-shrink: 0;
+        }
+        .price {
+            font-size: 17px;
+            font-weight: bold;
+        }
+        .up {
+            color: #f85149;
+        }
+        .down {
+            color: #39d353;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #8892a0;
+        }
+    </style>
+</head>
+<body>
+    <h1>全球指数实时面板</h1>
+    <div class="wrap" id="container">
+        <div class="loading">正在加载行情...</div>
+    </div>
+
+    <script>
+        const indexList = [
+            { name: "上证指数", codeEn: "SSE", code: "000001", zone: "CN" },
+            { name: "深证成指", codeEn: "SZSE", code: "399001", zone: "CN" },
+            { name: "创业板指", codeEn: "ChiNext", code: "399006", zone: "CN" },
+            { name: "恒生指数", codeEn: "HSI", code: "HSI", zone: "HK" },
+            { name: "标普500", codeEn: "SPX", code: "SPX", zone: "US" },
+            { name: "纳斯达克", codeEn: "IXIC", code: "IXIC", zone: "US" },
+            { name: "纳斯达克100", codeEn: "NDX", code: "NDX", zone: "US" },
+            { name: "道琼斯指数", codeEn: "DJI", code: "DJI", zone: "US" },
+            { name: "费城半导体", codeEn: "SOX", code: "SOX", zone: "US" },
+            { name: "上海黄金SGE(Au99.99)", codeEn: "SGE", code: "SGE", zone: "GOLD" },
+            { name: "LBMA伦敦金现", codeEn: "LBMA", code: "LBMA", zone: "GOLD" },
+            { name: "比特币", codeEn: "BTC", code: "BTCUSDT", zone: "CRYPTO" },
+            { name: "以太坊", codeEn: "ETH", code: "ETHUSDT", zone: "CRYPTO" }
+        ];
+
+        function getMarketStatus(zone) {
+            const now = new Date();
+            const h = now.getHours();
+            const m = now.getMinutes();
+            const time = h * 60 + m;
+
+            if (zone === "CRYPTO" || zone === "GOLD") return "✔️";
+            if (zone === "CN") {
+                return (time >= 9*60+30 && time <= 11*60+30) || (time >=13*60 && time <=15*60) ? "✔️" : "❌";
+            }
+            if (zone === "HK") {
+                return (time >=9*60+30 && time <=12*60) || (time >=13*60 && time <=16*60) ? "✔️" : "❌";
+            }
+            if (zone === "US") {
+                return (time >=21*60+30 || time <=4*60) ? "✔️" : "❌";
+            }
+            return "❌";
+        }
+
+        function initEmpty() {
+            const container = document.getElementById("container");
+            container.innerHTML = "";
+            indexList.forEach(item => {
+                const status = getMarketStatus(item.zone);
+                const div = document.createElement("div");
+                div.className = "item";
+                div.innerHTML = `
+                    <div class="status">${status}</div>
+                    <div class="name-wrap">
+                        <div class="cn-name">${item.name}</div>
+                        <div class="en-code">${item.codeEn}</div>
+                    </div>
+                    <div class="price-col price">--</div>
+                    <div class="diff-col">--</div>
+                    <div class="pct-col">--</div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateItem(idx, price, diff, pct) {
+            const items = document.querySelectorAll(".item");
+            if (!items[idx]) return;
+            const cls = Number(pct) >= 0 ? "up" : "down";
+
+            items[idx].querySelector(".price-col").innerText = Number(price).toLocaleString(undefined, {minimumFractionDigits:2,maximumFractionDigits:2});
+            items[idx].querySelector(".diff-col").className = cls;
+            items[idx].querySelector(".diff-col").innerText = `${diff >= 0 ? '+' : ''}${diff.toFixed(2)}`;
+            items[idx].querySelector(".pct-col").className = cls;
+            items[idx].querySelector(".pct-col").innerText = `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
+        }
+
+        // 加密货币
+        async function getCrypto() {
+            try {
+                const res = await fetch("https://api.binance.com/api/v3/ticker/24hr");
+                const list = await res.json();
+                const btc = list.find(x => x.symbol === "BTCUSDT");
+                const eth = list.find(x => x.symbol === "ETHUSDT");
+                updateItem(11, btc.lastPrice, parseFloat(btc.priceChange), parseFloat(btc.priceChangePercent));
+                updateItem(12, eth.lastPrice, parseFloat(eth.priceChange), parseFloat(eth.priceChangePercent));
+            } catch (e) {}
+        }
+
+        // 股指
+        async function getGlobalIndex() {
+            const codes = ["000001","399001","399006","HSI","SPX","IXIC","NDX","DJI","SOX"];
+            try {
+                const res = await fetch(`https://hq.sinajs.cn/rn=${Math.random()}&list=${codes.map(c=>`s_${c}`).join(',')}`);
+                const text = await res.text();
+                const lines = text.split("\n");
+                lines.forEach((line, idx) => {
+                    const arr = line.split("=\"")[1]?.split(",");
+                    if (!arr || arr.length < 4) return;
+                    const now = parseFloat(arr[1]);
+                    const pre = parseFloat(arr[2]);
+                    const diff = now - pre;
+                    const pct = (diff / pre) * 100;
+                    updateItem(idx, now, diff, pct);
+                });
+            } catch (e) {}
+        }
+
+        // 黄金：SGE(Au99.99) + LBMA伦敦金现
+        async function getGold() {
+            try {
+                // 1. SGE 上海金（Au99.99）
+                let sgePrice = 0, sgeDiff = 0, sgePct = 0;
+                try {
+                    const sgeRes = await fetch("https://hq.sinajs.cn/rn="+Math.random()+"&list=s_sh000001");
+                    const sgeText = await sgeRes.text();
+                    const sgeArr = sgeText.split("=\"")[1]?.split(",");
+                    if (sgeArr && sgeArr.length >= 4) {
+                        const now = parseFloat(sgeArr[1]);
+                        const pre = parseFloat(sgeArr[2]);
+                        sgePrice = now;
+                        sgeDiff = now - pre;
+                        sgePct = (sgeDiff / pre) * 100;
+                    }
+                } catch (e) {}
+                updateItem(9, sgePrice, sgeDiff, sgePct);
+
+                // 2. LBMA 伦敦金现（美元/盎司）
+                let lbmaPrice = 0, lbmaDiff = 0, lbmaPct = 0;
+                try {
+                    const lbmaRes = await fetch("https://hq.sinajs.cn/rn="+Math.random()+"&list=s_gc");
+                    const lbmaText = await lbmaRes.text();
+                    const lbmaArr = lbmaText.split("=\"")[1]?.split(",");
+                    if (lbmaArr && lbmaArr.length >= 4) {
+                        const now = parseFloat(lbmaArr[1]);
+                        const pre = parseFloat(lbmaArr[2]);
+                        lbmaPrice = now;
+                        lbmaDiff = now - pre;
+                        lbmaPct = (lbmaDiff / pre) * 100;
+                    }
+                } catch (e) {}
+                updateItem(10, lbmaPrice, lbmaDiff, lbmaPct);
+            } catch (e) {}
+        }
+
+        async function refreshAll() {
+            await getGlobalIndex();
+            await getGold();
+            await getCrypto();
+        }
+
+        initEmpty();
+        refreshAll();
+        setInterval(()=>{
+            refreshAll();
+        }, 30000);
+    </script>
+</body>
+</html>
